@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Scream Detection</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎤</text></svg>">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .record-btn {
+            background: #e74c3c;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 18px;
+            border-radius: 5px;
+            cursor: pointer;
+            display: block;
+            margin: 20px auto;
+            transition: background 0.3s;
+        }
+        .record-btn:hover {
+            background: #c0392b;
+        }
+        .record-btn:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+        }
+        .audio-player {
+            margin: 20px 0;
+            width: 100%;
+        }
+        .result {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 5px;
+            text-align: center;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        .scream-detected {
+            background: #ffebee;
+            color: #c62828;
+            border: 2px solid #ef5350;
+        }
+        .no-scream {
+            background: #e8f5e8;
+            color: #2e7d32;
+            border: 2px solid #66bb6a;
+        }
+        .detecting {
+            background: #fff3e0;
+            color: #ef6c00;
+            border: 2px solid #ff9800;
+        }
+        .error {
+            background: #ffebee;
+            color: #c62828;
+            border: 2px solid #ef5350;
+        }
+        .confidence {
+            font-size: 14px;
+            margin-top: 10px;
+            opacity: 0.8;
+        }
+        .status {
+            text-align: center;
+            margin: 10px 0;
+            font-style: italic;
+            color: #666;
+        }
+        .upload-section {
+            text-align: center;
+            margin: 20px 0;
+        }
+        .upload-btn {
+            background: #2980b9;
+            margin-left: 10px;
+        }
+        .upload-btn:hover {
+            background: #1c5a86;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Real-Time Scream Detection</h1>
+        
+        <div class="status" id="status">Upload an audio file to detect</div>
+        
+        <div class="upload-section">
+            <input type="file" id="fileInput" accept="audio/*">
+            <button id="uploadBtn" class="record-btn upload-btn">Upload & Detect</button>
+        </div>
+        
+        <audio id="audioPlayback" controls class="audio-player" style="display:none"></audio>
+        
+        <div id="result"></div>
+    </div>
+
+    <script>
+        let mediaRecorder, audioChunks = [];
+        const audioPlayback = document.getElementById('audioPlayback');
+        const resultDiv = document.getElementById('result');
+        const statusDiv = document.getElementById('status');
+        const fileInput = document.getElementById('fileInput');
+        const uploadBtn = document.getElementById('uploadBtn');
+
+        // File upload functionality
+        uploadBtn.onclick = async () => {
+            if (!fileInput.files.length) {
+                resultDiv.innerHTML = '<div class="result error">❌ Please select an audio file.</div>';
+                return;
+            }
+            
+            const file = fileInput.files[0];
+            
+            // Check file size (limit to 10MB)
+            if (file.size > 10 * 1024 * 1024) {
+                resultDiv.innerHTML = '<div class="result error">❌ File too large. Please select a file smaller than 10MB.</div>';
+                return;
+            }
+            
+            // Check file type
+            if (!file.type.startsWith('audio/')) {
+                resultDiv.innerHTML = '<div class="result error">❌ Please select a valid audio file.</div>';
+                return;
+            }
+            
+            audioPlayback.src = URL.createObjectURL(file);
+            audioPlayback.style.display = 'block';
+
+            const formData = new FormData();
+            formData.append('audio', file, file.name);
+
+            resultDiv.innerHTML = '<div class="result detecting">🔍 Detecting...</div>';
+            statusDiv.textContent = 'Processing uploaded audio...';
+
+            try {
+                const response = await fetch('/predict', { 
+                    method: 'POST', 
+                    body: formData 
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const data = await response.json();
+                if (data.error) {
+                    resultDiv.innerHTML = `<div class="result error">❌ Error: ${data.error}</div>`;
+                    statusDiv.textContent = 'Error occurred during detection';
+                } else {
+                    const resultClass = data.prediction === 1 ? 'scream-detected' : 'no-scream';
+                    const resultIcon = data.prediction === 1 ? '🚨' : '✅';
+                    resultDiv.innerHTML = `
+                        <div class="result ${resultClass}">
+                            ${resultIcon} ${data.result}
+                            <div class="confidence">Confidence: ${data.confidence}</div>
+                        </div>
+                    `;
+                    statusDiv.textContent = 'Detection completed';
+                }
+            } catch (error) {
+                console.error('Upload error:', error);
+                resultDiv.innerHTML = `<div class="result error">❌ Error: ${error.message}</div>`;
+                statusDiv.textContent = 'Error occurred during detection';
+            }
+        };
+    </script>
+</body>
+</html>
